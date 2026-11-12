@@ -45,7 +45,7 @@ install_docker(){
   else
     info "沿用已存在的 .env"
   fi
-  info "本地编译二进制并构建镜像（不会拉取 tomicdd/artex）…"
+  info "本地编译二进制并构建镜像（不会拉取不可信预编译镜像）…"
   command -v go >/dev/null 2>&1 || die "未检测到 go，无法本地编译。请安装 Go 后重试，或改用「本地编译运行」选项。"
   command -v npm >/dev/null 2>&1 || die "未检测到 npm，无法构建前端。请安装 Node.js/npm 后重试。"
   (cd web && npm ci && npm run build:static) || die "前端构建失败"

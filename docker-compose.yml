@@ -15,7 +15,7 @@ services:
     restart: unless-stopped
 
   artex:
-    # 安全：默认本仓库源码本地构建。禁止 tomicdd/artex（已知登录面后门）。
+    # 安全：默认本仓库源码本地构建。禁止不可信第三方预编译镜像（曾有登录面后门先例）。
     # 可选可信镜像：ARTEX_IMAGE=ruoji6/artex ARTEX_TAG=v0.3.29
     image: ${ARTEX_IMAGE:-artex}:${ARTEX_TAG:-local}
     build:

@@ -27,7 +27,7 @@ update_docker(){
     || die "未检测到 docker / docker compose，请先用 ./install.sh 安装部署"
   [ -f .env ] || die "未找到 .env，请先运行 ./install.sh 完成首次部署"
 
-  # Docker 更新改为本地重新编译构建，避免误拉 tomicdd 等不可信镜像。
+  # Docker 更新改为本地重新编译构建，避免误拉 不可信预编译镜像。
   info "本地重新编译并构建 artex:local…"
   command -v go >/dev/null 2>&1 || die "未检测到 go"
   command -v npm >/dev/null 2>&1 || die "未检测到 npm"
