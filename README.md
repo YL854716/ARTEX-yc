@@ -6,7 +6,7 @@ AI autonomous penetration testing system. Multi-agent LLM, Go backend, Next.js f
 
 AI 自主渗透测试系统（Go 后端 + Next.js 前端）。
 
-[![Release](https://img.shields.io/github/v/release/trhhubsd/ARTEX)](https://github.com/trhhubsd/ARTEX/releases)
+[![Release](https://img.shields.io/github/v/release/trhhubsd/ARTEX)](https://github.com/yingcaipro-cmd/ARTEX/releases)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 </div>
@@ -71,14 +71,14 @@ ARTEX is a multi-agent system for autonomous penetration testing in an isolated 
 ### 方式一：一键安装脚本（推荐）
 
 ```bash
-git clone https://github.com/trhhubsd/ARTEX
+git clone https://github.com/yingcaipro-cmd/ARTEX
 cd ARTEX
 ./install.sh
 ```
 
 脚本会：检测 / 自动安装 Docker → 让你选 **① 全部 Docker** 或 **② 本地编译运行**：
 
-- **① 全部 Docker**：填一个 Postgres 密码（可回车随机）→ 自动写 `.env` → `docker compose up -d`。
+- **① 全部 Docker**：填一个 Postgres 密码（可回车随机）→ 自动写 `.env` → **本地编译并构建 `artex:local`** → `docker compose up -d`（不会拉取 `tomicdd/artex`）。
 - **② 本地运行**：选数据库（连已有 / 用 Docker 起一个）→ 生成 `config.json` → `go` 编译内嵌单二进制 → 启动。
 
 装好后打开 **http://localhost:8787** （首次进入 `/setup` 设置管理员密码）。
@@ -86,14 +86,20 @@ cd ARTEX
 ### 方式二：Docker Compose（推荐）
 
 ```bash
-git clone https://github.com/trhhubsd/ARTEX
+git clone <你的安全仓库地址>
 cd ARTEX
 cp .env.example .env          # 填 POSTGRES_PASSWORD、可选 ANTHROPIC_API_KEY
-docker compose up -d          # 拉取 tomicdd/artex 镜像 + postgres
+# 先本地编译，再构建镜像（切勿拉取 tomicdd/artex）
+cd web && npm ci && npm run build:static && cd ..
+mkdir -p server/webui dist/amd64 && rm -rf server/webui/dist && cp -a web/out server/webui/dist
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags embedui -o dist/amd64/artex ./cmd/artex
+docker compose build && docker compose up -d
 # → http://localhost:8787
 ```
 
-镜像已含常用工具（ripgrep/curl/vim/npm/nmap…）；`./skills` 与 `./data` 以绑定挂载持久化。
+> **安全**：只使用本仓库源码本地构建的 `artex:local`，或自行核验过的可信镜像。**禁止**使用 `tomicdd/artex`。
+
+本地镜像含常用工具（ripgrep/curl/vim/nmap…）；`./skills` 与 `./data` 以绑定挂载持久化。
 
 远程 MCP 可在系统设置中选择 `http`（Streamable HTTP）或 `sse`（旧版 SSE）。
 旧版 SSE 服务通常使用 `GET /sse` 建立事件流，再通过服务返回的
@@ -144,7 +150,7 @@ ARTEX_TARGETS=linux/amd64,windows/amd64 ./build.sh --release
 - **随时可回退**：上一版本保留为 `artex.old`，卡片上有「回滚到上一版本」。注意数据库结构不会回退。
 - **更新会中断正在运行的任务**——更新即重启，请在空闲时进行。
 - **开发构建不给更新**：版本号是 `dev` 或 `git describe` 带后缀时禁用，避免正式版覆盖掉本地调试的二进制。
-- **Docker 下只换程序、不换镜像**：镜像里的 playwright / nmap 等工具链不会跟着升级，且 `docker compose up -d` 重建容器后会退回镜像自带的版本。要连镜像一起升级仍请用 `docker compose pull artex && docker compose up -d artex`。
+- **Docker 下只换程序、不换镜像**：镜像里的 playwright / nmap 等工具链不会跟着升级，且 `docker compose up -d` 重建容器后会退回镜像自带的版本。要连镜像一起升级请用本地 `docker compose build artex && docker compose up -d artex`，不要拉取 `tomicdd/artex`。
 - 访问 GitHub 需要代理时，在同一页面配置**全局代理**即可，更新链路会走它。更新只从 GitHub 域名下载并强制 HTTPS。
 
 ### 方式二：一键更新脚本
@@ -156,7 +162,7 @@ cd ARTEX
 
 脚本先可选 `git pull` 拉取最新代码，再让你选 **① Docker 更新** 或 **② 本地编译更新**（与 `install.sh` 对应）：
 
-- **① Docker**：可指定目标镜像 tag（回车沿用 `.env` 的 `ARTEX_TAG`，缺省 `latest`）→ `docker compose pull` → `docker compose up -d`（换新镜像重启即自动迁移）。
+- **① Docker**：本地重新编译并 `docker compose build` → `up -d`（不拉取不可信远程镜像）。
 - **② 本地**：重建前端静态产物 → 重新编译 `./artex`（完成后重启进程生效）。
 
 ### 方式三：Docker Compose（手动）
@@ -165,14 +171,13 @@ cd ARTEX
 cd ARTEX
 git pull                       # 更新 compose / 脚本（可选）
 # 指定版本：在 .env 设 ARTEX_TAG=v0.2.0；不设则用 latest
-docker compose pull artex
-docker compose up -d artex     # 换新镜像重启 → 自动迁移 schema
+docker compose build artex && docker compose up -d artex     # 本地重建后重启
 docker image prune -f          # 清理旧镜像（可选）
 ```
 
 ### 方式四：预编译二进制（Releases）
 
-到 [Releases](https://github.com/trhhubsd/ARTEX/releases) 下载新版本 zip，停掉旧进程后覆盖 `artex` 与 `skills/`（保留你的 `config.json` 与 `data/`），重启即可：
+到本仓库 Releases 或可信维护分支（如 [RuoJi6/ARTEX Releases](https://github.com/RuoJi6/ARTEX/releases)）下载 zip，停掉旧进程后覆盖 `artex` 与 `skills/`（保留你的 `config.json` 与 `data/`），重启即可：
 
 ```bash
 cp -r <解压目录>/skills ./ && cp <解压目录>/artex ./
@@ -451,7 +456,7 @@ flowchart TB
 </div>
 
 ---
-本仓库继续维护 [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX)（AGPL-3.0）。要跟上后续版本，请 fork [trhhubsd/ARTEX](https://github.com/trhhubsd/ARTEX)。
+本仓库继续维护 [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX)（AGPL-3.0）。要跟上后续版本，请 fork [trhhubsd/ARTEX](https://github.com/yingcaipro-cmd/ARTEX)。
 
 ## 参考
 

@@ -45,10 +45,23 @@ install_docker(){
   else
     info "沿用已存在的 .env"
   fi
-  info "拉取镜像并启动…"
-  docker compose pull || true
+  info "本地编译二进制并构建镜像（不会拉取 tomicdd/artex）…"
+  command -v go >/dev/null 2>&1 || die "未检测到 go，无法本地编译。请安装 Go 后重试，或改用「本地编译运行」选项。"
+  command -v npm >/dev/null 2>&1 || die "未检测到 npm，无法构建前端。请安装 Node.js/npm 后重试。"
+  (cd web && npm ci && npm run build:static) || die "前端构建失败"
+  rm -rf server/webui/dist
+  mkdir -p server/webui dist/amd64
+  cp -a web/out server/webui/dist
+  arch="$(go env GOARCH)"
+  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -tags embedui -o "dist/${arch}/artex" ./cmd/artex \
+    || die "Go 编译失败"
+  grep -q '^ARTEX_IMAGE=' .env 2>/dev/null || echo 'ARTEX_IMAGE=artex' >> .env
+  grep -q '^ARTEX_TAG=' .env 2>/dev/null || echo 'ARTEX_TAG=local' >> .env
+  sed -i.bak 's|^ARTEX_IMAGE=.*|ARTEX_IMAGE=artex|; s|^ARTEX_TAG=.*|ARTEX_TAG=local|' .env
+  rm -f .env.bak
+  docker compose build artex || die "镜像构建失败"
   docker compose up -d
-  ok "启动完成 → http://localhost:8787"
+  ok "启动完成 → http://localhost:8787（镜像 artex:local，源码本地构建）"
   info "查看日志：docker compose logs -f artex"
 }
 

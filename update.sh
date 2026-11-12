@@ -27,25 +27,24 @@ update_docker(){
     || die "未检测到 docker / docker compose，请先用 ./install.sh 安装部署"
   [ -f .env ] || die "未找到 .env，请先运行 ./install.sh 完成首次部署"
 
-  # 可选：升级到指定版本 tag（不填则沿用 .env 中的 ARTEX_TAG，缺省为 latest）
-  local tag; tag="$(ask '目标镜像 tag（回车沿用 .env / latest）' '')"
-  if [ -n "$tag" ]; then
-    if grep -q '^ARTEX_TAG=' .env; then
-      sed -i.bak "s|^ARTEX_TAG=.*|ARTEX_TAG=${tag}|" .env && rm -f .env.bak
-    else
-      printf '\nARTEX_TAG=%s\n' "$tag" >> .env
-    fi
-    ok "已将 ARTEX_TAG 设为 ${tag}"
-  fi
-
-  # 只动 artex：postgres 是固定的 16-alpine，不需要跟着升级（拉它纯属浪费带宽，
-  # 且大版本变动还会有兼容风险）。artex 声明了 depends_on postgres，所以带服务名
-  # up 时若 pg 没起会自动拉起，已在跑的则原样保留、不重建。
-  info "拉取新镜像（仅 artex）…"
-  docker compose pull artex
-  info "重建并启动（artex 重启时自动迁移 schema）…"
+  # Docker 更新改为本地重新编译构建，避免误拉 tomicdd 等不可信镜像。
+  info "本地重新编译并构建 artex:local…"
+  command -v go >/dev/null 2>&1 || die "未检测到 go"
+  command -v npm >/dev/null 2>&1 || die "未检测到 npm"
+  (cd web && npm ci && npm run build:static) || die "前端构建失败"
+  rm -rf server/webui/dist
+  mkdir -p server/webui dist/amd64
+  cp -a web/out server/webui/dist
+  arch="$(go env GOARCH)"
+  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -tags embedui -o "dist/${arch}/artex" ./cmd/artex \
+    || die "Go 编译失败"
+  grep -q '^ARTEX_IMAGE=' .env 2>/dev/null || echo 'ARTEX_IMAGE=artex' >> .env
+  grep -q '^ARTEX_TAG=' .env 2>/dev/null || echo 'ARTEX_TAG=local' >> .env
+  sed -i.bak 's|^ARTEX_IMAGE=.*|ARTEX_IMAGE=artex|; s|^ARTEX_TAG=.*|ARTEX_TAG=local|' .env
+  rm -f .env.bak
+  docker compose build artex || die "镜像构建失败"
   docker compose up -d artex
-  ok "更新完成 → http://localhost:8787"
+  ok "更新完成 → http://localhost:8787（artex:local）"
   info "查看日志：docker compose logs -f artex"
   info "清理旧镜像（可选）：docker image prune -f"
 }
@@ -72,7 +71,7 @@ update_local(){
 
 echo "=============================="
 echo "  ARTEX 更新"
-echo "  1) Docker 更新（拉新镜像重建）"
+echo "  1) Docker 更新（本地重新编译构建）"
 echo "  2) 本地更新（go 重新编译）"
 echo "=============================="
 case "$(ask '选择' 1)" in
