@@ -1,4 +1,4 @@
-# 本地安全部署镜像：放入预编译二进制。禁止使用 tomicdd/artex。
+# 本地安全部署镜像：放入预编译二进制。禁止使用不可信第三方预编译镜像。
 FROM python:3.12-slim-bookworm
 ARG TARGETARCH=amd64
 RUN apt-get update && apt-get install -y --no-install-recommends \
